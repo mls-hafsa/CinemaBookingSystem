@@ -26,9 +26,11 @@ class Booking:
         except ValueError:
             return False
 
-    def confirm(self):
+    def confirm(self, age=None):
         if self.status != "pending":
             raise ValueError("Заказ уже обработан")
+        if age is not None and not self.session.movie.is_allowed(age):
+            raise ValueError(f"Возрастное ограничение фильма — {self.session.movie.age_limit}+")
         self.validate_seats()
         for seat in self.seats:
             self.session.book(seat)
@@ -54,3 +56,19 @@ class Booking:
             f"{self.session.date} {self.session.time}\n"
             f"Места {self.seats} · {self.total} ₸"
         )
+
+    def ticket(self):
+        """Текст билета с координатами каждого кресла."""
+        if self.status != "confirmed":
+            raise ValueError("У этого заказа нет действующего билета")
+        hall = self.session.hall
+        lines = [
+            f"LUMI CINEMA   /   БИЛЕТ №{self.booking_id}",
+            f"{self.session.movie.title}   •   {self.session.movie.age_limit}+",
+            f"{self.session.date}   {self.session.time}   •   Зал {hall.name}",
+        ]
+        for seat in self.seats:
+            row, column = hall.get_seat_position(seat)
+            lines.append(f"№{seat:02}   •   Ряд {row}   •   Место в ряду {column}")
+        lines.append(f"Итого   {self.total} ₸")
+        return "\n".join(lines)
