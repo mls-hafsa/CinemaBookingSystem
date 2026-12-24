@@ -1,0 +1,12 @@
+.venv*/
+venv/
+.idea/
+__pycache__/
+*.pyc
+*.db*
+*.sqlite*
+.env*
+.pytest_cache/
+node_modules/
+dist/
+browser-output/
