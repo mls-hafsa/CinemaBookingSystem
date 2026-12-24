@@ -110,7 +110,7 @@ function Header() {
   );
 }
 function Hero({ movie }: { movie?: Movie }) {
-  const list = useData().movies.filter((m) => m.poster < 3 && !m.soon);
+  const list = useData().movies.filter((m) => m.poster < 4 && !m.soon);
   const [i, set] = useState(0),
     [pause, stop] = useState(
       matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -133,7 +133,7 @@ function Hero({ movie }: { movie?: Movie }) {
         className="scene"
         style={{
           backgroundImage:
-            "url(/" + (m.poster < 3 ? "b" : "") + m.poster + ".webp)",
+            "url(/" + (m.poster < 4 ? "b" : "") + m.poster + ".webp)",
         }}
       />
       <div className="wrap heroInner">
@@ -498,6 +498,7 @@ function Empty() {
   );
 }
 function Auth({ done }: { done: () => void }) {
+  const {demo} = useData();
   const [reg, set] = useState(false),
     [err, error] = useState(""),
     [busy, wait] = useState(false);
@@ -540,7 +541,7 @@ function Auth({ done }: { done: () => void }) {
       <button className="primary" disabled={busy}>
         {reg ? "Создать аккаунт" : "Войти"}
       </button>
-      {!reg && (
+      {demo && !reg && (
         <button
           type="button"
           disabled={busy}

@@ -260,3 +260,45 @@ def test_past_and_buffer(client):
         client.post("/api/bookings", json={"sid": sid, "seats": [1]}).status_code == 409
     )
     assert sid not in [s["id"] for s in client.get("/api/sessions").json()]
+
+
+def test_online(tmp_path, monkeypatch):
+    import secrets
+
+    engine = create_engine(
+        "sqlite:///" + str(tmp_path / "online.db"),
+        connect_args={"check_same_thread": False},
+    )
+    event.listen(engine, "connect", db.foreign_keys)
+    for mod in (db, seed, api):
+        monkeypatch.setattr(mod, "engine", engine)
+    monkeypatch.setenv("LUMI_ENV", "production")
+    monkeypatch.setenv("LUMI_DEMO", "1")
+    secret = secrets.token_urlsafe(32)
+    monkeypatch.setenv("LUMI_ADMIN_EMAIL", "manager@example.com")
+    monkeypatch.setenv("LUMI_ADMIN_PASSWORD", secret)
+    with TestClient(api.app, base_url="https://testserver") as c:
+        assert not c.get("/api/home").json()["demo"]
+        for role in ("admin", "demo"):
+            assert (
+                c.post(
+                    "/api/login",
+                    json=dict(email=role + "@lumi.kz", password="Cinema26" + role),
+                ).status_code
+                == 401
+            )
+        r = c.post(
+            "/api/login", json=dict(email="manager@example.com", password=secret)
+        )
+        assert "Secure" in r.headers["set-cookie"]
+        assert c.get("/api/admin/stats").status_code == 200
+    monkeypatch.setenv("LUMI_ADMIN_PASSWORD", secrets.token_urlsafe(32))
+    with TestClient(api.app, base_url="https://testserver") as other:
+        other.cookies.update(c.cookies)
+        assert other.get("/api/admin/stats").status_code == 401
+
+
+def test_block_demo_database(client, monkeypatch):
+    monkeypatch.setenv("LUMI_ENV", "production")
+    with pytest.raises(RuntimeError, match="демо"):
+        seed.init()

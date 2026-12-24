@@ -1,3 +1,4 @@
+from .access import online, demo_enabled, configure_admin
 from .db import engine, query, one, rows, schema, now, timedelta
 from argon2 import PasswordHasher
 import os
@@ -109,7 +110,9 @@ def init():
                 ("Comfort", 6, 8),
             ]:
                 db.exec_driver_sql("insert into halls(name,rows,cols) values(?,?,?)", h)
-        if os.getenv("LUMI_DEMO", "1") == "1":
+        if online():
+            configure_admin(db, hasher)
+        elif demo_enabled():
             for role, admin in [("demo", 0), ("admin", 1)]:
                 email = role + "@lumi.kz"
                 if not one(db, "select id from users where email=:e", e=email):

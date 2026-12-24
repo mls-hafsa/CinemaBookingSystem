@@ -1,3 +1,4 @@
+from .access import online, demo_enabled
 import secrets, os
 from datetime import datetime
 from contextlib import asynccontextmanager
@@ -17,9 +18,23 @@ from .service import require
 
 @asynccontextmanager
 async def lifespan(app):
+    import asyncio
+    from contextlib import suppress
+
+    async def refresh_days():
+        while True:
+            await asyncio.sleep(3600)
+            await asyncio.to_thread(init)
+
     init()
-    yield
-    engine.dispose()
+    task = asyncio.create_task(refresh_days())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        engine.dispose()
 
 
 app = FastAPI(title="LUMI Cinema", lifespan=lifespan)
@@ -80,6 +95,11 @@ class Profile(Credentials):
 
 @app.post("/api/register", status_code=201)
 def register(p: Profile, response: Response, db=DB):
+    require(
+        p.email.lower() not in {"admin@lumi.kz", "demo@lumi.kz"},
+        "Адрес зарезервирован",
+        409,
+    )
     query(
         db,
         "insert into users(name,email,password) values(:n,:e,:p)",
@@ -115,7 +135,7 @@ def login(p: Credentials, response: Response, db=DB):
         max_age=604800,
         httponly=True,
         samesite="strict",
-        secure=os.getenv("LUMI_HTTPS") == "1",
+        secure=online(),
     )
     return u
 
@@ -157,6 +177,7 @@ def sessions(db=DB):
 def home(db=DB, u=Depends(me)):
     return dict(
         user=u,
+        demo=demo_enabled() and not os.getenv("LUMI_DEMO_PASSWORD"),
         movies=movies(db),
         sessions=sessions(db),
         halls=halls(db),

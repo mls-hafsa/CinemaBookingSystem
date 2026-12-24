@@ -7,6 +7,7 @@ import webbrowser
 import uvicorn
 
 if __name__ == "__main__":
+    os.environ.setdefault("LUMI_DEMO", "1")
     os.chdir(Path(__file__).resolve().parent)
     if not Path("web/dist/index.html").exists():
         raise SystemExit("Сначала выполните setup.bat или npm run build в web")

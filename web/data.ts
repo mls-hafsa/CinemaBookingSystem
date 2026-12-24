@@ -37,6 +37,7 @@ export type Booking = {
   past: boolean;
 };
 export type Home = {
+  demo: boolean;
   movies: Movie[];
   sessions: Show[];
   days: string[];
