@@ -8,7 +8,7 @@
 
 Python 3.12 / 3.14 · FastAPI · SQLite · React · TypeScript · Vite
 
-[Скачать ZIP](https://github.com/mls-hafsa/CinemaBookingSystem/archive/refs/heads/main.zip) · [Установка](#быстрый-запуск-на-windows) · [Развёртывание](docs/HOSTING.md) · [Тесты](docs/TESTING.md)
+[**Открыть LUMI Cinema**](https://lumi-cinema-production-a6b2330d.up.railway.app/) · [Скачать ZIP](https://github.com/mls-hafsa/CinemaBookingSystem/archive/refs/heads/main.zip) · [Установка](#быстрый-запуск-на-windows) · [Развёртывание](docs/HOSTING.md) · [Тесты](docs/TESTING.md)
 
 </div>
 
@@ -27,6 +27,10 @@ Python 3.12 / 3.14 · FastAPI · SQLite · React · TypeScript · Vite
 - Администратор управляет фильмами, расписанием и заказами. Между показами в одном зале предусмотрено 15 минут на уборку.
 
 [Апрель в Париже](screenshots/paris.png) · [Все экраны](screenshots) · [Исходные классы](models) · [История разработки](CHANGES.md)
+
+## Демонстрация классов Python
+
+Запустите [demo_models.py](demo_models.py) командой `python demo_models.py`. Пример строит зал на 20 мест, бронирует места 13 и 14, проверяет повторное бронирование и отменяет заказ. Данные сайта не изменяются.
 
 ## Быстрый запуск на Windows
 
