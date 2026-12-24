@@ -3,7 +3,6 @@
 from models.movie import Movie
 from models.cinema_hall import CinemaHall
 from models.session import Session
-from models.booking import Booking
 
 
 def create_data():
@@ -43,7 +42,7 @@ def show_movies(movies):
     title("АФИША")
     for i, movie in enumerate(movies, 1):
         print(f"\n{i:02}  {movie.title}  •  {movie.age_limit}+")
-        print(f"    {movie.genre}  •  {movie.get_duration('ru')}")
+        print(f"    {movie.genre}  •  {movie.get_duration()}")
         print(f"    {movie.description}")
 
 
@@ -66,7 +65,16 @@ def show_hall(session):
     print(f"\n[XX] занято   •   Свободно {len(session.available_seats())}")
 
 
-def book_ticket(session, orders):
+def print_ticket(number, session, seat):
+    row, column = session.hall.get_seat_position(seat)
+    title(f"БИЛЕТ №{number}")
+    print(f"{session.movie.title}  •  {session.movie.age_limit}+")
+    print(f"{session.date}  {session.time}  •  Зал {session.hall.name}")
+    print(f"Кресло №{seat}  •  Ряд {row}  •  Место в ряду {column}")
+    print(f"Цена билета — {session.price} ₸")
+
+
+def book_ticket(session, tickets):
     show_hall(session)
     if not session.available_seats():
         print("Все места заняты.")
@@ -77,43 +85,54 @@ def book_ticket(session, orders):
     if seat in session.booked:
         print("Это кресло уже занято.")
         return
+
     age = read_number("Возраст зрителя > ", 0, 130)
-    order = Booking(len(orders) + 1, session, [seat])
-    try:
-        order.confirm(age)
-    except ValueError as error:
-        print(error)
+    if not session.movie.is_allowed(age):
+        print(f"Возрастное ограничение фильма — {session.movie.age_limit}+")
         return
-    orders.append(order)
-    title("БРОНЬ ПОДТВЕРЖДЕНА")
-    print(order.ticket())
+
+    if session.book(seat):
+        tickets.append({"session": session, "seat": seat, "active": True})
+        print("Бронь подтверждена.")
+        print_ticket(len(tickets), session, seat)
+    else:
+        print("Не удалось забронировать место.")
 
 
-def show_tickets(orders):
+def show_tickets(tickets):
     title("МОИ БИЛЕТЫ")
-    active = [order for order in orders if order.status == "confirmed"]
-    if not active:
+    found = False
+    for number, ticket in enumerate(tickets, 1):
+        if ticket["active"]:
+            print_ticket(number, ticket["session"], ticket["seat"])
+            found = True
+    if not found:
         print("Действующих билетов нет.")
-    for order in active:
-        print(order.ticket())
-        print("─" * 42)
-    return active
+    return found
 
 
-def cancel_ticket(orders):
-    active = show_tickets(orders)
-    if not active:
+def cancel_ticket(tickets):
+    if not show_tickets(tickets):
         return
-    number = read_number("Номер билета (0 — назад) > ", 0, len(orders))
+    number = read_number("Номер билета (0 — назад) > ", 0, len(tickets))
     if number == 0:
         return
-    order = orders[number - 1]
-    if order.status != "confirmed":
+
+    ticket = tickets[number - 1]
+    if not ticket["active"]:
         print("Билет уже отменён.")
         return
-    if read_number(f"Отменить билет №{number}? 1 — да, 0 — нет > ", 0, 1):
-        order.cancel()
+    answer = read_number(f"Отменить билет №{number}? 1 — да, 0 — нет > ", 0, 1)
+    if answer == 0:
+        return
+
+    session = ticket["session"]
+    if session.cancel(ticket["seat"]):
+        # Сохраняем запись, чтобы номера остальных билетов не менялись.
+        ticket["active"] = False
         print("Билет отменён. Место снова свободно.")
+    else:
+        print("Место не было забронировано.")
 
 
 def show_statistics(session):
@@ -127,7 +146,7 @@ def show_statistics(session):
 
 def main():
     movies, sessions = create_data()
-    orders = []
+    tickets = []
     print("Учебная касса. Брони хранятся до выхода и не влияют на сайт.")
     while True:
         title("LUMI CINEMA")
@@ -143,9 +162,9 @@ def main():
         elif choice == 2:
             show_sessions(sessions)
         elif choice == 5:
-            cancel_ticket(orders)
+            cancel_ticket(tickets)
         elif choice == 7:
-            show_tickets(orders)
+            show_tickets(tickets)
         else:
             show_sessions(sessions)
             number = read_number("Номер сеанса (0 — назад) > ", 0, len(sessions))
@@ -155,7 +174,7 @@ def main():
             if choice == 3:
                 show_hall(session)
             elif choice == 4:
-                book_ticket(session, orders)
+                book_ticket(session, tickets)
             elif choice == 6:
                 show_statistics(session)
 
