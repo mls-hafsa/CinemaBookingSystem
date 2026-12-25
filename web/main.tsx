@@ -497,57 +497,254 @@ function Empty() {
     </main>
   );
 }
-function Auth({ done }: { done: () => void }) {
-  const {demo} = useData();
-  const [reg, set] = useState(false),
-    [err, error] = useState(""),
+function SavedKey({ code, done }: { code: string; done: () => void }) {
+  return (
+    <div className="stack">
+      <h3>Сохраните резервный код</h3>
+      <p>
+        Он понадобится, если вы забудете пароль. Код показывается один раз.
+        Храните его в менеджере паролей. Предыдущий код больше не действует.
+      </p>
+      <code
+        style={{ overflowWrap: "anywhere", userSelect: "all", fontSize: 18 }}
+      >
+        {code}
+      </code>
+      <button className="primary" type="button" onClick={done}>
+        Код сохранён
+      </button>
+    </div>
+  );
+}
+function RecoveryKey() {
+  const [open, toggle] = useState(false),
+    [code, setCode] = useState(""),
+    [error, note] = useState(""),
     [busy, wait] = useState(false);
-  async function login(data: object) {
-    wait(true);
+  if (code)
+    return (
+      <SavedKey
+        code={code}
+        done={() => {
+          setCode("");
+          toggle(false);
+        }}
+      />
+    );
+  if (!open)
+    return (
+      <button className="secondary" onClick={() => toggle(true)}>
+        Резервный код
+      </button>
+    );
+  return (
+    <form
+      className="stack"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        wait(true);
+        note("");
+        try {
+          setCode(
+            (
+              await api<{ recovery: string }>(
+                "recovery-key",
+                Object.fromEntries(new FormData(e.currentTarget)),
+              )
+            ).recovery,
+          );
+        } catch (e) {
+          note((e as Error).message);
+        } finally {
+          wait(false);
+        }
+      }}
+    >
+      <p>
+        Создайте код для восстановления пароля. Старый код перестанет работать.
+      </p>
+      <input
+        type="password"
+        name="password"
+        placeholder="Текущий пароль"
+        required
+        autoComplete="current-password"
+      />
+      {error && <em>{error}</em>}
+      <button className="secondary" disabled={busy}>
+        Создать резервный код
+      </button>
+      <button type="button" disabled={busy} onClick={() => toggle(false)}>
+        Отмена
+      </button>
+    </form>
+  );
+}
+function Auth({ done }: { done: () => void }) {
+  const { demo } = useData();
+  const [code, setCode] = useState("");
+  const titles = {
+    login: "Вход в аккаунт",
+    register: "Регистрация",
+    reset: "Новый пароль",
+  };
+  type Mode = keyof typeof titles;
+  const [mode, setMode] = useState<Mode>("login"),
+    [email, setEmail] = useState(""),
+    [err, error] = useState(""),
+    [info, note] = useState(""),
+    [busy, wait] = useState(false),
+    [show, reveal] = useState(false);
+  function go(next: Mode, message = "") {
+    setMode(next);
     error("");
+    note(message);
+    reveal(false);
+  }
+  async function submit(data: Record<string, string>) {
+    if (busy) return;
+    error("");
+    wait(true);
     try {
-      await api(reg ? "register" : "login", data);
-      done();
+      const { again, ...body } = data;
+      if (again !== undefined && again !== body.password)
+        throw Error("Пароли не совпадают");
+      const result = await api<{ recovery?: string }>(mode, body);
+      if (result.recovery) {
+        setCode(result.recovery);
+        return;
+      }
+      if (mode === "reset")
+        go("login", "Пароль изменён. Войдите с новым паролем.");
+      else done();
     } catch (e) {
       error((e as Error).message);
     } finally {
       wait(false);
     }
   }
+  if (code)
+    return (
+      <SavedKey
+        code={code}
+        done={() => {
+          if (mode === "register") done();
+          else {
+            setCode("");
+            go("login", "Пароль изменён. Войдите с новым паролем.");
+          }
+        }}
+      />
+    );
+  const repeat = mode === "register" || mode === "reset";
   return (
     <form
+      key={mode}
       className="stack"
       onSubmit={(e) => {
         e.preventDefault();
-        login(Object.fromEntries(new FormData(e.currentTarget)));
+        submit(
+          Object.fromEntries(new FormData(e.currentTarget)) as Record<
+            string,
+            string
+          >,
+        );
       }}
     >
-      <h3>{reg ? "Регистрация" : "Вход в аккаунт"}</h3>
-      {reg && <input name="name" placeholder="Имя" required />}
+      <h3>{titles[mode]}</h3>
+      {info && <p role="status">{info}</p>}
+      {mode === "register" && (
+        <input name="name" placeholder="Имя" maxLength={60} required />
+      )}
       <input
         required
         type="email"
         name="email"
+        autoComplete="username"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
         placeholder="Электронная почта"
       />
-      <input
-        required
-        type="password"
-        name="password"
-        minLength={8}
-        placeholder="Пароль от 8 символов"
-      />
-      <em>{err}</em>
+      {mode === "reset" && (
+        <input
+          required
+          name="code"
+          autoComplete="off"
+          minLength={16}
+          maxLength={80}
+          placeholder="Резервный код"
+        />
+      )}
+      {
+        <>
+          <input
+            required
+            type={show ? "text" : "password"}
+            name="password"
+            minLength={8}
+            maxLength={128}
+            autoComplete={repeat ? "new-password" : "current-password"}
+            placeholder={
+              mode === "reset"
+                ? "Новый пароль от 8 символов"
+                : "Пароль от 8 символов"
+            }
+          />
+          {repeat && (
+            <input
+              required
+              type={show ? "text" : "password"}
+              name="again"
+              autoComplete="new-password"
+              placeholder="Повторите пароль"
+            />
+          )}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 10,
+              fontSize: 14,
+            }}
+          >
+            <button type="button" onClick={() => reveal(!show)}>
+              {show ? "Скрыть пароль" : "Показать пароль"}
+            </button>
+            {mode === "login" && (
+              <button
+                disabled={busy}
+                type="button"
+                onClick={() =>
+                  go(
+                    "reset",
+                    "Введите почту и одноразовый резервный код, сохранённый при регистрации или в профиле. Если вы ещё вошли на другом устройстве, проверьте сохранённые коды. Для администратора пароль меняется в Railway.",
+                  )
+                }
+              >
+                Забыли пароль?
+              </button>
+            )}
+          </div>
+        </>
+      }
+      {err && <em role="alert">{err}</em>}
       <button className="primary" disabled={busy}>
-        {reg ? "Создать аккаунт" : "Войти"}
+        {busy
+          ? "Подождите…"
+          : {
+              login: "Войти",
+              register: "Создать аккаунт",
+              reset: "Сохранить пароль",
+            }[mode]}
       </button>
-      {demo && !reg && (
+      {demo && mode === "login" && (
         <button
           type="button"
           disabled={busy}
           className="secondary"
           onClick={() =>
-            login({ email: "demo@lumi.kz", password: "Cinema26demo" })
+            submit({ email: "demo@lumi.kz", password: "Cinema26demo" })
           }
         >
           Войти как демо-зритель
@@ -555,12 +752,10 @@ function Auth({ done }: { done: () => void }) {
       )}
       <button
         type="button"
-        onClick={() => {
-          set(!reg);
-          error("");
-        }}
+        disabled={busy}
+        onClick={() => go(mode === "login" ? "register" : "login")}
       >
-        {reg ? "Уже есть аккаунт" : "Зарегистрироваться"}
+        {mode === "login" ? "Зарегистрироваться" : "Вернуться ко входу"}
       </button>
     </form>
   );
@@ -574,6 +769,7 @@ function Profile({ refresh }: { refresh: () => void }) {
         <div className="stack">
           <h3>{user.name}</h3>
           <p>{user.email}</p>
+          {!user.admin && <RecoveryKey />}
           <Link className="primary" to="/tickets">
             Мои билеты
           </Link>

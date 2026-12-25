@@ -302,3 +302,19 @@ def test_block_demo_database(client, monkeypatch):
     monkeypatch.setenv("LUMI_ENV", "production")
     with pytest.raises(RuntimeError, match="демо"):
         seed.init()
+
+
+def test_recovery(client):
+    c = client
+    url = "/api/recovery-key"
+    assert c.post(url,json={"password":"wrong-pass"}).status_code == 403
+    key = c.post(url,json={"password":"password26"}).json()["recovery"]
+    data = dict(email="one@example.com",password="new-password")
+    assert c.post("/api/reset",json=dict(data,code="a"*32)).status_code == 400
+    payload = dict(data,code=key)
+    assert c.post("/api/reset",json=payload).json()["recovery"] != key
+    assert c.get("/api/home").json()["user"] is None
+    assert c.post("/api/reset",json=payload).status_code == 400
+    assert c.post("/api/login",json=dict(data,password="password26")).status_code == 401
+    assert c.post("/api/login",json=data).status_code == 200
+    assert c.get("/api/admin/stats").status_code == 403

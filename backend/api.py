@@ -93,6 +93,49 @@ class Profile(Credentials):
     name: str = Field(min_length=1, max_length=60, pattern=r"\S")
 
 
+class PasswordCheck(Input):
+    password: str = Field(min_length=8, max_length=128)
+
+
+class Reset(Credentials):
+    code: str = Field(min_length=16, max_length=80)
+
+
+def issue_key(db, uid):
+    import hashlib
+    code = secrets.token_hex(16)
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    query(db, "insert or replace into recovery(uid,digest) values(:u,:d)", u=uid, d=digest)
+    return "-".join(code[i:i+8] for i in range(0, 32, 8))
+
+
+@app.post("/api/recovery-key")
+def recovery_key(data: PasswordCheck, response: Response, u=U, db=DB):
+    require(not u["admin"], "Пароль администратора задаётся в Railway", 403)
+    row = one(db, "select password from users where id=:u", u=u["id"])
+    try:
+        hasher.verify(row["password"], data.password)
+    except VerifyMismatchError:
+        raise HTTPException(403, "Введите текущий пароль")
+    response.headers["Cache-Control"] = "no-store"
+    return {"recovery": issue_key(db, u["id"])}
+
+
+@app.post("/api/reset")
+def reset(data: Reset, response: Response, db=DB):
+    import hashlib
+    code = data.code.strip().lower().replace("-", "")
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    row = require(one(db, """select uid from recovery join users on users.id=uid
+        where email=:email and digest=:digest and admin=0""",
+        email=data.email.lower(), digest=digest), "Проверьте почту и резервный код", 400)
+    uid = row["uid"]
+    query(db, "update users set password=:p where id=:u", p=hasher.hash(data.password), u=uid)
+    query(db, "delete from tokens where uid=:u", u=uid)
+    response.headers["Cache-Control"] = "no-store"
+    return {"recovery": issue_key(db, uid)}
+
+
 @app.post("/api/register", status_code=201)
 def register(p: Profile, response: Response, db=DB):
     require(
@@ -107,7 +150,9 @@ def register(p: Profile, response: Response, db=DB):
         e=p.email.lower(),
         p=hasher.hash(p.password),
     )
-    return login(p, response, db)
+    account = login(p, response, db)
+    response.headers["Cache-Control"] = "no-store"
+    return {**account, "recovery": issue_key(db, account["id"])}
 
 
 @app.post("/api/login")
@@ -392,3 +437,4 @@ if dist.exists():
         if "/" not in path and (dist / path).is_file():
             return FileResponse(dist / path)
         return FileResponse(dist / "index.html")
+
